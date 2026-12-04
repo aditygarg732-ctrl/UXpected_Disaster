@@ -1,0 +1,174 @@
+@import "tailwindcss";
+
+@property --rainbow-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@layer base {
+  :root {
+    --neon-pink: #ff00aa;
+    --neon-lime: #39ff14;
+    --neon-cyan: #00ffff;
+    --neon-yellow: #ffff00;
+    --neon-orange: #ff6600;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: rgba(255, 0, 170, 0.45);
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    overflow-x: hidden;
+    touch-action: manipulation;
+    background-color: #ff00aa;
+    color: #ffff00;
+  }
+
+  /* Rotating rainbow border ring on EVERY button from initial render */
+  button {
+    position: relative;
+  }
+
+  button::before {
+    content: "";
+    position: absolute;
+    inset: -3px;
+    padding: 4px;
+    border-radius: inherit;
+    background: conic-gradient(
+      from var(--rainbow-angle),
+      #ff00aa,
+      #ffff00,
+      #39ff14,
+      #00ffff,
+      #ff6600,
+      #ff00aa
+    );
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+    animation: rainbowSpin 1.2s linear infinite;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  button:disabled::before {
+    animation-duration: 3.5s;
+    opacity: 0.6;
+  }
+}
+
+.font-comic {
+  font-family: "Comic Sans MS", "Comic Sans", "Comic Neue", cursive, sans-serif;
+}
+
+.font-impact {
+  font-family: Impact, "Anton", Haettenschweiler, "Arial Narrow Bold", sans-serif;
+  letter-spacing: 0.04em;
+}
+
+.font-cursive {
+  font-family: "Brush Script MT", "Pacifico", "Segoe Script", cursive;
+}
+
+@keyframes rainbowSpin {
+  0% {
+    --rainbow-angle: 0deg;
+  }
+  100% {
+    --rainbow-angle: 360deg;
+  }
+}
+
+@keyframes bgFlicker {
+  0%, 18%, 22%, 64%, 66%, 100% {
+    opacity: 1;
+    filter: saturate(1.35) contrast(1.08);
+  }
+  20%, 65% {
+    opacity: 0.85;
+    filter: saturate(1.7) hue-rotate(15deg);
+  }
+  42% {
+    opacity: 0.93;
+    filter: saturate(1.5) hue-rotate(-12deg);
+  }
+}
+
+@keyframes rgbGlitch {
+  0%, 100% {
+    text-shadow: -3px 0 #ff0055, 3px 0 #00ffff, 0 2px #39ff14;
+    transform: translate(0, 0);
+  }
+  25% {
+    text-shadow: 4px -1px #ff00aa, -4px 1px #00ffff, 1px 2px #ffff00;
+    transform: translate(-1px, 0.5px);
+  }
+  50% {
+    text-shadow: -2px 2px #39ff14, 3px -2px #ff0055, -1px 0 #00ffff;
+    transform: translate(1px, -0.5px);
+  }
+  75% {
+    text-shadow: 3px 1px #00ffff, -3px -1px #ff6600, 0 3px #ff00aa;
+    transform: translate(0.5px, 0.5px);
+  }
+}
+
+@keyframes rgbGlitchSoft {
+  0%, 100% {
+    text-shadow: -1.5px 0 #ff00aa, 1.5px 0 #00ffff;
+  }
+  50% {
+    text-shadow: 2px -1px #ff0055, -2px 1px #39ff14;
+  }
+}
+
+@keyframes borderDisco {
+  0% {
+    border-color: #ff00aa;
+    box-shadow: 10px 10px 0px #39ff14, -8px -8px 0px #00ffff;
+  }
+  33% {
+    border-color: #39ff14;
+    box-shadow: 10px 10px 0px #ffff00, -8px -8px 0px #ff00aa;
+  }
+  66% {
+    border-color: #00ffff;
+    box-shadow: 10px 10px 0px #ff6600, -8px -8px 0px #ffff00;
+  }
+  100% {
+    border-color: #ff00aa;
+    box-shadow: 10px 10px 0px #39ff14, -8px -8px 0px #00ffff;
+  }
+}
+
+.rgb-glitch {
+  animation: rgbGlitch 0.45s steps(2, end) infinite;
+}
+
+.rgb-glitch-soft {
+  animation: rgbGlitchSoft 0.7s steps(2, end) infinite;
+}
+
+.chaos-bg-flicker {
+  animation: bgFlicker 1.6s steps(2, end) infinite;
+}
+
+.chaos-section-card {
+  animation: borderDisco 2.2s linear infinite;
+}
+
+.touch-btn {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  min-height: 44px;
+}

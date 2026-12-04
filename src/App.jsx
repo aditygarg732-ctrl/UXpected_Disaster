@@ -1,0 +1,141 @@
+import { useCallback, useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import Section1FullName from './components/Section1FullName';
+import Section2Email from './components/Section2Email';
+import Section3Captcha from './components/Section3Captcha';
+import Section4PasswordRules from './components/Section4PasswordRules';
+import Section6Submit from './components/Section6Submit';
+import { CLASHING_GRADIENTS, getChaosFontBySeed } from './utils/chaos';
+
+const INITIAL_DATA = {
+  fullName: '',
+  email: '',
+  password: '',
+  wheelPassword: '',
+};
+
+const PAGE_TRANSITIONS = [
+  {
+    initial: { opacity: 0, x: 90, rotateY: 45, skewX: -8 },
+    animate: { opacity: 1, x: 0, rotateY: 0, skewX: 0 },
+    exit: { opacity: 0, x: -90, rotateY: -45, skewX: 8 },
+  },
+  {
+    initial: { opacity: 0, scale: 0.78, rotate: -8 },
+    animate: { opacity: 1, scale: 1, rotate: 0 },
+    exit: { opacity: 0, scale: 1.15, rotate: 8 },
+  },
+  {
+    initial: { opacity: 0, y: 70, skewY: 6 },
+    animate: { opacity: 1, y: 0, skewY: 0 },
+    exit: { opacity: 0, y: -70, skewY: -6 },
+  },
+];
+
+export default function App() {
+  const [pageIndex, setPageIndex] = useState(0);
+  const [formData, setFormData] = useState(INITIAL_DATA);
+  const [chaosTick, setChaosTick] = useState(0);
+  const [gradientIdx, setGradientIdx] = useState(0);
+  const [resetKey, setResetKey] = useState(0);
+
+  // Switch clashing neon gradients & mutate chaosTick every 800ms
+  useEffect(() => {
+    const id = setInterval(() => {
+      setChaosTick((t) => t + 1);
+      setGradientIdx((prev) => {
+        let next = Math.floor(Math.random() * CLASHING_GRADIENTS.length);
+        if (next === prev) {
+          next = (prev + 1) % CLASHING_GRADIENTS.length;
+        }
+        return next;
+      });
+    }, 800);
+    return () => clearInterval(id);
+  }, []);
+
+  const triggerChaos = useCallback(() => {
+    setChaosTick((t) => t + 1);
+    setGradientIdx((prev) => (prev + 1) % CLASHING_GRADIENTS.length);
+  }, []);
+
+  const handleUpdate = useCallback((patch) => {
+    setFormData((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const advanceNext = useCallback(() => {
+    triggerChaos();
+    setPageIndex((idx) => Math.min(4, idx + 1));
+  }, [triggerChaos]);
+
+  const handleReset = useCallback(() => {
+    triggerChaos();
+    setFormData(INITIAL_DATA);
+    setPageIndex(0);
+    setResetKey((k) => k + 1);
+  }, [triggerChaos]);
+
+  const titleFont = getChaosFontBySeed(chaosTick);
+  const transitionVariant = PAGE_TRANSITIONS[pageIndex % PAGE_TRANSITIONS.length];
+
+  const renderCurrentSection = () => {
+    const commonProps = {
+      data: formData,
+      onUpdate: handleUpdate,
+      onNext: advanceNext,
+      chaosTick,
+      triggerChaos,
+    };
+
+    switch (pageIndex) {
+      case 0:
+        return <Section1FullName key="page-name" {...commonProps} />;
+      case 1:
+        return <Section2Email key="page-email" {...commonProps} />;
+      case 2:
+        return <Section3Captcha key="page-captcha" {...commonProps} />;
+      case 3:
+        return <Section4PasswordRules key="page-pass-rules" {...commonProps} />;
+      case 4:
+        return <Section6Submit key="page-loading" {...commonProps} onReset={handleReset} />;
+      default:
+        return <Section1FullName key="page-name" {...commonProps} />;
+    }
+  };
+
+  return (
+    <div
+      style={{ background: CLASHING_GRADIENTS[gradientIdx] }}
+      className="min-h-screen w-full flex flex-col items-center justify-center px-3 py-6 sm:px-6 chaos-bg-flicker overflow-x-hidden"
+    >
+      <main key={resetKey} className="w-full max-w-xl space-y-4">
+        <motion.div
+          animate={{ rotate: chaosTick % 2 === 0 ? -1 : 1 }}
+          transition={{ type: 'spring', stiffness: 260, damping: 14 }}
+          className="bg-black border-4 border-[#00FFFF] px-4 py-3 shadow-[7px_7px_0_#FF00AA] text-center"
+        >
+          <h1
+            className={`${titleFont} rgb-glitch text-3xl sm:text-4xl text-[#39FF14] leading-tight`}
+          >
+            Create Account
+          </h1>
+          <p className="font-comic font-bold text-xs sm:text-sm text-[#FFFF00] mt-1 rgb-glitch-soft">
+            Complete the required fields below to register.
+          </p>
+        </motion.div>
+
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={pageIndex}
+            initial={transitionVariant.initial}
+            animate={transitionVariant.animate}
+            exit={transitionVariant.exit}
+            transition={{ type: 'spring', stiffness: 240, damping: 18 }}
+          >
+            {renderCurrentSection()}
+          </motion.div>
+        </AnimatePresence>
+      </main>
+    </div>
+  );
+}
