@@ -116,6 +116,7 @@ export default function Section4PasswordRules({
   onNext,
   chaosTick,
   triggerChaos,
+  onPlatformInteractionChange,
 }) {
   const [passwordItems, setPasswordItems] = useState(() =>
     buildInitialItems(data.password || '')
@@ -123,6 +124,7 @@ export default function Section4PasswordRules({
   const [ruleOrder, setRuleOrder] = useState(() => PASSWORD_RULES.map((r) => r.id));
   const [hiddenRuleIds, setHiddenRuleIds] = useState([]);
   const [dragState, setDragState] = useState(null);
+  const [isHoldingWheel, setIsHoldingWheel] = useState(false);
   const [overSlotArea, setOverSlotArea] = useState(false);
 
   const slotAreaRef = useRef(null);
@@ -173,6 +175,29 @@ export default function Section4PasswordRules({
       if (revealTimeout) clearTimeout(revealTimeout);
     };
   }, []);
+
+  // Pause platform movement while holding/dragging on the character wheel or tiles
+  const isInteractingWithWheel = Boolean(dragState) || isHoldingWheel;
+  useEffect(() => {
+    onPlatformInteractionChange?.(isInteractingWithWheel);
+    return () => {
+      onPlatformInteractionChange?.(false);
+    };
+  }, [isInteractingWithWheel, onPlatformInteractionChange]);
+
+  useEffect(() => {
+    if (!isHoldingWheel) return undefined;
+    const stopHold = () => {
+      setIsHoldingWheel(false);
+      onPlatformInteractionChange?.(false);
+    };
+    window.addEventListener('pointerup', stopHold);
+    window.addEventListener('pointercancel', stopHold);
+    return () => {
+      window.removeEventListener('pointerup', stopHold);
+      window.removeEventListener('pointercancel', stopHold);
+    };
+  }, [isHoldingWheel, onPlatformInteractionChange]);
 
   // Pointer-event drag handling (mouse + touch)
   useEffect(() => {
@@ -261,6 +286,7 @@ export default function Section4PasswordRules({
 
   const startWheelDrag = (e, tile) => {
     e.preventDefault();
+    onPlatformInteractionChange?.(true);
     const initial = {
       source: 'wheel',
       char: tile.char,
@@ -277,6 +303,7 @@ export default function Section4PasswordRules({
 
   const startSlotDrag = (e, item) => {
     e.preventDefault();
+    onPlatformInteractionChange?.(true);
     const initial = {
       source: 'slot',
       uid: item.uid,
@@ -436,7 +463,13 @@ export default function Section4PasswordRules({
       </div>
 
       {/* 3. Spinning character wheel (always visible, no overflow:hidden parent) */}
-      <div className="overflow-visible">
+      <div
+        className="overflow-visible"
+        onPointerDown={() => {
+          onPlatformInteractionChange?.(true);
+          setIsHoldingWheel(true);
+        }}
+      >
         <CharacterWheel onTilePointerDown={startWheelDrag} />
       </div>
 

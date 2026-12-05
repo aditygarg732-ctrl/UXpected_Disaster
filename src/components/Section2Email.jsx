@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
-import { CLASHING_GRADIENTS, getChaosFontBySeed } from '../utils/chaos';
+import { getChaosFontBySeed } from '../utils/chaos';
 
 const BATCH_SIZE = 10;
 const MOBILE_BOX_SIZE = 44;
@@ -42,40 +42,24 @@ function rectsOverlapWithGap(a, b, gap) {
   );
 }
 
-function getObstacleRects(headingEl, footerEl, viewportW, viewportH) {
+function getObstacleRects(cardEl, viewportW, viewportH) {
   const obstacles = [];
-  const headingRect = headingEl?.getBoundingClientRect();
-  const footerRect = footerEl?.getBoundingClientRect();
+  const mainEl = cardEl?.closest('main') || cardEl;
+  const cardRect = mainEl?.getBoundingClientRect();
 
-  if (headingRect && headingRect.width > 0 && headingRect.height > 0) {
+  if (cardRect && cardRect.width > 0 && cardRect.height > 0) {
     obstacles.push({
-      left: headingRect.left,
-      top: headingRect.top,
-      right: headingRect.right,
-      bottom: headingRect.bottom,
+      left: cardRect.left,
+      top: cardRect.top,
+      right: cardRect.right,
+      bottom: cardRect.bottom,
     });
   } else {
     obstacles.push({
-      left: 0,
-      top: 0,
-      right: viewportW,
-      bottom: Math.min(96, viewportH * 0.2),
-    });
-  }
-
-  if (footerRect && footerRect.width > 0 && footerRect.height > 0) {
-    obstacles.push({
-      left: footerRect.left,
-      top: footerRect.top,
-      right: footerRect.right,
-      bottom: footerRect.bottom,
-    });
-  } else {
-    obstacles.push({
-      left: 0,
-      top: Math.max(0, viewportH - 110),
-      right: viewportW,
-      bottom: viewportH,
+      left: Math.max(0, viewportW / 2 - 280),
+      top: Math.max(0, viewportH / 2 - 180),
+      right: Math.min(viewportW, viewportW / 2 + 280),
+      bottom: Math.min(viewportH, viewportH / 2 + 180),
     });
   }
 
@@ -263,8 +247,7 @@ export default function Section2Email({ data, onUpdate, onNext, chaosTick, trigg
   const [focusedIndex, setFocusedIndex] = useState(null);
   const [layout, setLayout] = useState(null);
 
-  const headingRef = useRef(null);
-  const footerRef = useRef(null);
+  const cardRef = useRef(null);
   const inputRefs = useRef([]);
   const rotationsRef = useRef(rotations);
 
@@ -280,12 +263,7 @@ export default function Section2Email({ data, onUpdate, onNext, chaosTick, trigg
     if (typeof window === 'undefined') return;
     const viewportW = window.innerWidth;
     const viewportH = window.innerHeight;
-    const obstacles = getObstacleRects(
-      headingRef.current,
-      footerRef.current,
-      viewportW,
-      viewportH
-    );
+    const obstacles = getObstacleRects(cardRef.current, viewportW, viewportH);
     const nextLayout = computeNonOverlappingLayout(
       targetRotations,
       viewportW,
@@ -430,38 +408,28 @@ export default function Section2Email({ data, onUpdate, onNext, chaosTick, trigg
     }
   };
 
-  const handleBackgroundPointerDown = (e) => {
-    if (e.target === e.currentTarget) {
+  useEffect(() => {
+    const handleOutsidePointerDown = (e) => {
+      if (e.target instanceof Element && e.target.closest('[data-testid^="email-box-"]')) {
+        return;
+      }
       if (document.activeElement && document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
       }
       setFocusedIndex(null);
-    }
-  };
+    };
 
-  const content = (
-    <section
-      data-testid="section-email"
-      onPointerDown={handleBackgroundPointerDown}
-      style={{ background: CLASHING_GRADIENTS[chaosTick % CLASHING_GRADIENTS.length] }}
-      className="fixed inset-0 z-50 overflow-hidden select-none"
-    >
-      {/* Top Heading */}
+    window.addEventListener('pointerdown', handleOutsidePointerDown);
+    return () => window.removeEventListener('pointerdown', handleOutsidePointerDown);
+  }, []);
+
+  const boxesPortal =
+    layout && (
       <div
-        ref={headingRef}
-        className="fixed top-3 left-1/2 -translate-x-1/2 z-20 w-[calc(100%-24px)] max-w-md bg-[#39FF14] border-4 border-black px-3 py-2.5 shadow-[5px_5px_0_#FF00AA] text-center"
+        data-testid="email-boxes-portal"
+        className="fixed inset-0 z-30 pointer-events-none select-none overflow-hidden"
       >
-        <h2 className={`${headingFont} rgb-glitch text-xl sm:text-2xl text-[#FF00AA] leading-tight`}>
-          Contact Information
-        </h2>
-        <p className="font-comic text-xs sm:text-sm text-black font-bold mt-0.5 leading-snug">
-          Tap a box to enter 1 character per box (#1, #2, #3... order).
-        </p>
-      </div>
-
-      {/* Spawned Character Boxes */}
-      {layout &&
-        chars.map((char, index) => {
+        {chars.map((char, index) => {
           const pos = layout.positions[index];
           const rotate = rotations[index] ?? 0;
           if (!pos) return null;
@@ -478,7 +446,7 @@ export default function Section2Email({ data, onUpdate, onNext, chaosTick, trigg
                 width: `${layout.size}px`,
                 height: `${layout.size}px`,
               }}
-              className={isFocused ? 'z-30' : 'z-10'}
+              className={`pointer-events-auto ${isFocused ? 'z-40' : 'z-30'}`}
             >
               <div
                 onClick={() => inputRefs.current[index]?.focus()}
@@ -517,45 +485,62 @@ export default function Section2Email({ data, onUpdate, onNext, chaosTick, trigg
             </motion.div>
           );
         })}
+      </div>
+    );
 
-      {/* Fixed Bottom-Centre Continue Area */}
-      <div
-        ref={footerRef}
-        className="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 w-[calc(100%-24px)] max-w-sm"
+  return (
+    <>
+      <section
+        ref={cardRef}
+        data-testid="section-email"
+        className="chaos-section-card border-4 bg-[#39FF14] p-4 sm:p-5 space-y-4 text-center"
       >
-        <div className="min-h-[30px] flex items-center justify-center">
-          {!isValidEmail && (
+        <div className="bg-[#FFFF00] border-4 border-black p-3 shadow-[5px_5px_0_#FF00AA]">
+          <h2 className={`${headingFont} rgb-glitch text-2xl sm:text-3xl text-[#FF00AA] leading-tight`}>
+            Contact Information
+          </h2>
+          <p className="font-comic text-xs sm:text-sm text-black font-bold mt-1 leading-snug">
+            Tap a box to enter 1 character per box (#1, #2, #3... order).
+          </p>
+        </div>
+
+        <div className="min-h-[34px] flex items-center justify-center">
+          {!isValidEmail ? (
             <p
               role="alert"
               data-testid="email-error"
-              className="bg-white/95 text-[#DC2626] border-2 border-black px-3 py-1 rounded text-xs sm:text-sm font-semibold shadow-[3px_3px_0_#000] text-center"
+              className="bg-white text-[#DC2626] border-2 border-black px-3 py-1 rounded text-xs sm:text-sm font-semibold shadow-[3px_3px_0_#000] text-center"
             >
               Please enter a valid email address.
+            </p>
+          ) : (
+            <p className="bg-black text-[#39FF14] border-2 border-[#00FFFF] px-3 py-1 rounded text-xs sm:text-sm font-bold">
+              Email address format verified.
             </p>
           )}
         </div>
 
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.94 }}
-          disabled={!isValidEmail}
-          onClick={onNext}
-          data-testid="next-btn"
-          className={`touch-btn px-7 py-3 border-4 border-black font-impact text-base sm:text-lg shadow-[5px_5px_0_#FF00AA] ${
-            isValidEmail
-              ? 'bg-[#39FF14] text-black hover:bg-[#FFFF00] cursor-pointer'
-              : 'bg-[#FF6600]/80 text-[#FFFF00] cursor-not-allowed opacity-80'
-          }`}
-        >
-          Continue
-        </motion.button>
-      </div>
-    </section>
+        <div className="flex justify-end pt-1">
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.94 }}
+            disabled={!isValidEmail}
+            onClick={onNext}
+            data-testid="next-btn"
+            className={`touch-btn px-7 py-3 border-4 border-black font-impact text-base sm:text-lg shadow-[5px_5px_0_#FF00AA] ${
+              isValidEmail
+                ? 'bg-[#00FFFF] text-black hover:bg-[#FFFF00] cursor-pointer'
+                : 'bg-[#FF6600]/80 text-[#FFFF00] cursor-not-allowed opacity-80'
+            }`}
+          >
+            Continue
+          </motion.button>
+        </div>
+      </section>
+
+      {typeof document !== 'undefined' && boxesPortal
+        ? createPortal(boxesPortal, document.body)
+        : boxesPortal}
+    </>
   );
-
-  if (typeof document === 'undefined') {
-    return content;
-  }
-
-  return createPortal(content, document.body);
 }

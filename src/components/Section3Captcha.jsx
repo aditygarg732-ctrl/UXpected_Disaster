@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import ChaosLabel from '../utils/ChaosLabel';
 import { getChaosFontBySeed } from '../utils/chaos';
@@ -12,14 +12,38 @@ import ShufflingCalculator from './ShufflingCalculator';
 const TEXT_PROMPTS = ['X7k!9', 'Qw#4z', 'B9@m2', 'Z!8pQ'];
 const TOTAL_CALC_ROUNDS = 3;
 
-export default function Section3Captcha({ onNext, chaosTick, triggerChaos }) {
+export default function Section3Captcha({
+  onNext,
+  chaosTick,
+  triggerChaos,
+  onPlatformInteractionChange,
+}) {
   // 1. Text Verification
   const [promptIdx, setPromptIdx] = useState(0);
   const [textInput, setTextInput] = useState('');
 
   // 2. Slider Verification
   const [sliderVal, setSliderVal] = useState(15);
+  const [isDraggingSlider, setIsDraggingSlider] = useState(false);
   const sliderTarget = 73;
+
+  useEffect(() => {
+    onPlatformInteractionChange?.(isDraggingSlider);
+    return () => {
+      onPlatformInteractionChange?.(false);
+    };
+  }, [isDraggingSlider, onPlatformInteractionChange]);
+
+  useEffect(() => {
+    if (!isDraggingSlider) return undefined;
+    const stopSlider = () => setIsDraggingSlider(false);
+    window.addEventListener('pointerup', stopSlider);
+    window.addEventListener('pointercancel', stopSlider);
+    return () => {
+      window.removeEventListener('pointerup', stopSlider);
+      window.removeEventListener('pointercancel', stopSlider);
+    };
+  }, [isDraggingSlider]);
 
   // 3. Arithmetic Check with Shuffling Keypad (3 rounds)
   const [calcState, setCalcState] = useState(() => {
@@ -171,6 +195,10 @@ export default function Section3Captcha({ onNext, chaosTick, triggerChaos }) {
           min={0}
           max={100}
           value={sliderVal}
+          onPointerDown={() => {
+            onPlatformInteractionChange?.(true);
+            setIsDraggingSlider(true);
+          }}
           onChange={handleSliderChange}
           className="w-full h-4 accent-[#FF00AA] cursor-pointer"
         />

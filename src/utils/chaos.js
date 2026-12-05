@@ -1,12 +1,16 @@
 export const CHAOS_FONTS = ['font-comic', 'font-impact', 'font-cursive'];
 
-export const CLASHING_GRADIENTS = [
-  'linear-gradient(115deg, #ff00aa 0%, #ffff00 35%, #39ff14 68%, #00ffff 100%)',
-  'linear-gradient(240deg, #39ff14 0%, #ff6600 30%, #ff00aa 65%, #ffff00 100%)',
-  'conic-gradient(from 45deg at 50% 50%, #00ffff, #ff00aa, #ffff00, #ff6600, #39ff14, #00ffff)',
-  'linear-gradient(45deg, #ff6600 0%, #00ffff 33%, #ff00aa 66%, #39ff14 100%)',
-  'radial-gradient(circle at 20% 30%, #ffff00 0%, #ff00aa 38%, #00ffff 70%, #ff6600 100%)',
-  'linear-gradient(170deg, #00ffff 0%, #39ff14 28%, #ff00aa 62%, #ffff00 100%)',
+export const SOLID_BG_PALETTE = [
+  '#DC2626', // red
+  '#000000', // black
+  '#FACC15', // yellow
+  '#2563EB', // blue
+  '#16A34A', // green
+  '#F97316', // orange
+  '#9333EA', // purple
+  '#EC4899', // pink
+  '#FFFFFF', // white
+  '#06B6D4', // cyan
 ];
 
 export const CHAOS_LABEL_STYLES = [

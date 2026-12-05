@@ -1,11 +1,5 @@
 @import "tailwindcss";
 
-@property --rainbow-angle {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
-}
-
 @layer base {
   :root {
     --neon-pink: #ff00aa;
@@ -24,45 +18,15 @@
   body {
     margin: 0;
     padding: 0;
-    min-height: 100%;
+    min-height: 100dvh;
     overflow-x: hidden;
     touch-action: manipulation;
-    background-color: #ff00aa;
+    background-color: transparent;
     color: #ffff00;
   }
 
-  /* Rotating rainbow border ring on EVERY button from initial render */
   button {
     position: relative;
-  }
-
-  button::before {
-    content: "";
-    position: absolute;
-    inset: -3px;
-    padding: 4px;
-    border-radius: inherit;
-    background: conic-gradient(
-      from var(--rainbow-angle),
-      #ff00aa,
-      #ffff00,
-      #39ff14,
-      #00ffff,
-      #ff6600,
-      #ff00aa
-    );
-    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-    -webkit-mask-composite: xor;
-    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-    mask-composite: exclude;
-    animation: rainbowSpin 1.2s linear infinite;
-    pointer-events: none;
-    z-index: 1;
-  }
-
-  button:disabled::before {
-    animation-duration: 3.5s;
-    opacity: 0.6;
   }
 }
 
@@ -77,30 +41,6 @@
 
 .font-cursive {
   font-family: "Brush Script MT", "Pacifico", "Segoe Script", cursive;
-}
-
-@keyframes rainbowSpin {
-  0% {
-    --rainbow-angle: 0deg;
-  }
-  100% {
-    --rainbow-angle: 360deg;
-  }
-}
-
-@keyframes bgFlicker {
-  0%, 18%, 22%, 64%, 66%, 100% {
-    opacity: 1;
-    filter: saturate(1.35) contrast(1.08);
-  }
-  20%, 65% {
-    opacity: 0.85;
-    filter: saturate(1.7) hue-rotate(15deg);
-  }
-  42% {
-    opacity: 0.93;
-    filter: saturate(1.5) hue-rotate(-12deg);
-  }
 }
 
 @keyframes rgbGlitch {
@@ -156,10 +96,6 @@
 
 .rgb-glitch-soft {
   animation: rgbGlitchSoft 0.7s steps(2, end) infinite;
-}
-
-.chaos-bg-flicker {
-  animation: bgFlicker 1.6s steps(2, end) infinite;
 }
 
 .chaos-section-card {

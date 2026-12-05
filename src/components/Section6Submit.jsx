@@ -63,7 +63,13 @@ function createGlitchSlices(count, maxShift) {
   return slices;
 }
 
-export default function Section6Submit({ data, onReset, chaosTick, triggerChaos }) {
+export default function Section6Submit({
+  data,
+  onReset,
+  chaosTick,
+  triggerChaos,
+  onPlatformInteractionChange,
+}) {
   const [stage, setStage] = useState('loading'); // 'loading' | 'complete'
   const [progress, setProgress] = useState(1);
   const [loopPhase, setLoopPhase] = useState('forward'); // 'forward' | 'pause99' | 'reset'
@@ -102,7 +108,11 @@ export default function Section6Submit({ data, onReset, chaosTick, triggerChaos 
 
   useEffect(() => {
     isDraggingRef.current = isDragging;
-  }, [isDragging]);
+    onPlatformInteractionChange?.(isDragging && stage === 'loading');
+    return () => {
+      onPlatformInteractionChange?.(false);
+    };
+  }, [isDragging, stage, onPlatformInteractionChange]);
 
   // Listen to prefers-reduced-motion changes
   useEffect(() => {
@@ -402,6 +412,7 @@ export default function Section6Submit({ data, onReset, chaosTick, triggerChaos 
   const handleBarPointerDown = (e) => {
     e.preventDefault();
     triggerChaos();
+    onPlatformInteractionChange?.(true);
     setIsDragging(true);
     lastXRef.current = e.clientX;
   };

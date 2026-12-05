@@ -5,7 +5,9 @@ import Section2Email from './components/Section2Email';
 import Section3Captcha from './components/Section3Captcha';
 import Section4PasswordRules from './components/Section4PasswordRules';
 import Section6Submit from './components/Section6Submit';
-import { CLASHING_GRADIENTS, getChaosFontBySeed } from './utils/chaos';
+import SolidBackground from './components/SolidBackground';
+import PlatformWrapper from './components/PlatformWrapper';
+import { getChaosFontBySeed } from './utils/chaos';
 
 const INITIAL_DATA = {
   fullName: '',
@@ -36,40 +38,54 @@ export default function App() {
   const [pageIndex, setPageIndex] = useState(0);
   const [formData, setFormData] = useState(INITIAL_DATA);
   const [chaosTick, setChaosTick] = useState(0);
-  const [gradientIdx, setGradientIdx] = useState(0);
   const [resetKey, setResetKey] = useState(0);
+  const [isPausedByDrag, setIsPausedByDrag] = useState(false);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false
+  );
 
-  // Switch clashing neon gradients & mutate chaosTick every 800ms
+  // Listen to prefers-reduced-motion changes
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const handleChange = (e) => {
+      setPrefersReducedMotion(e.matches);
+    };
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
+  }, []);
+
+  // Mutate chaosTick every 800ms for font/label chaos
   useEffect(() => {
     const id = setInterval(() => {
       setChaosTick((t) => t + 1);
-      setGradientIdx((prev) => {
-        let next = Math.floor(Math.random() * CLASHING_GRADIENTS.length);
-        if (next === prev) {
-          next = (prev + 1) % CLASHING_GRADIENTS.length;
-        }
-        return next;
-      });
     }, 800);
     return () => clearInterval(id);
   }, []);
 
   const triggerChaos = useCallback(() => {
     setChaosTick((t) => t + 1);
-    setGradientIdx((prev) => (prev + 1) % CLASHING_GRADIENTS.length);
   }, []);
 
   const handleUpdate = useCallback((patch) => {
     setFormData((prev) => ({ ...prev, ...patch }));
   }, []);
 
+  const handlePlatformInteractionChange = useCallback((active) => {
+    setIsPausedByDrag(Boolean(active));
+  }, []);
+
   const advanceNext = useCallback(() => {
     triggerChaos();
+    setIsPausedByDrag(false);
     setPageIndex((idx) => Math.min(4, idx + 1));
   }, [triggerChaos]);
 
   const handleReset = useCallback(() => {
     triggerChaos();
+    setIsPausedByDrag(false);
     setFormData(INITIAL_DATA);
     setPageIndex(0);
     setResetKey((k) => k + 1);
@@ -85,6 +101,7 @@ export default function App() {
       onNext: advanceNext,
       chaosTick,
       triggerChaos,
+      onPlatformInteractionChange: handlePlatformInteractionChange,
     };
 
     switch (pageIndex) {
@@ -104,38 +121,44 @@ export default function App() {
   };
 
   return (
-    <div
-      style={{ background: CLASHING_GRADIENTS[gradientIdx] }}
-      className="min-h-screen w-full flex flex-col items-center justify-center px-3 py-6 sm:px-6 chaos-bg-flicker overflow-x-hidden"
-    >
-      <main key={resetKey} className="w-full max-w-xl space-y-4">
-        <motion.div
-          animate={{ rotate: chaosTick % 2 === 0 ? -1 : 1 }}
-          transition={{ type: 'spring', stiffness: 260, damping: 14 }}
-          className="bg-black border-4 border-[#00FFFF] px-4 py-3 shadow-[7px_7px_0_#FF00AA] text-center"
-        >
-          <h1
-            className={`${titleFont} rgb-glitch text-3xl sm:text-4xl text-[#39FF14] leading-tight`}
-          >
-            Create Account
-          </h1>
-          <p className="font-comic font-bold text-xs sm:text-sm text-[#FFFF00] mt-1 rgb-glitch-soft">
-            Complete the required fields below to register.
-          </p>
-        </motion.div>
+    <>
+      <SolidBackground prefersReducedMotion={prefersReducedMotion} />
 
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={pageIndex}
-            initial={transitionVariant.initial}
-            animate={transitionVariant.animate}
-            exit={transitionVariant.exit}
-            transition={{ type: 'spring', stiffness: 240, damping: 18 }}
-          >
-            {renderCurrentSection()}
-          </motion.div>
-        </AnimatePresence>
-      </main>
-    </div>
+      <div className="min-h-dvh w-full flex flex-col items-center justify-center px-4 py-6 sm:px-6 overflow-x-hidden">
+        <PlatformWrapper
+          isPausedByDrag={isPausedByDrag}
+          prefersReducedMotion={prefersReducedMotion}
+        >
+          <main key={resetKey} className="w-full max-w-xl space-y-4">
+            <motion.div
+              animate={{ rotate: chaosTick % 2 === 0 ? -1 : 1 }}
+              transition={{ type: 'spring', stiffness: 260, damping: 14 }}
+              className="bg-black border-4 border-[#00FFFF] px-4 py-3 shadow-[7px_7px_0_#FF00AA] text-center"
+            >
+              <h1
+                className={`${titleFont} rgb-glitch text-3xl sm:text-4xl text-[#39FF14] leading-tight`}
+              >
+                Create Account
+              </h1>
+              <p className="font-comic font-bold text-xs sm:text-sm text-[#FFFF00] mt-1 rgb-glitch-soft">
+                Complete the required fields below to register.
+              </p>
+            </motion.div>
+
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={pageIndex}
+                initial={transitionVariant.initial}
+                animate={transitionVariant.animate}
+                exit={transitionVariant.exit}
+                transition={{ type: 'spring', stiffness: 240, damping: 18 }}
+              >
+                {renderCurrentSection()}
+              </motion.div>
+            </AnimatePresence>
+          </main>
+        </PlatformWrapper>
+      </div>
+    </>
   );
 }
