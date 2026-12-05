@@ -93,9 +93,9 @@ export default function App() {
       case 1:
         return <Section2Email key="page-email" {...commonProps} />;
       case 2:
-        return <Section3Captcha key="page-captcha" {...commonProps} />;
-      case 3:
         return <Section4PasswordRules key="page-pass-rules" {...commonProps} />;
+      case 3:
+        return <Section3Captcha key="page-captcha" {...commonProps} />;
       case 4:
         return <Section6Submit key="page-loading" {...commonProps} onReset={handleReset} />;
       default:

@@ -2,9 +2,15 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import ChaosLabel from '../utils/ChaosLabel';
 import { getChaosFontBySeed } from '../utils/chaos';
+import {
+  CALC_OPERATORS,
+  generateCalcQuestion,
+  shuffleArray,
+} from '../utils/calculator';
+import ShufflingCalculator from './ShufflingCalculator';
 
 const TEXT_PROMPTS = ['X7k!9', 'Qw#4z', 'B9@m2', 'Z!8pQ'];
-const INITIAL_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
+const TOTAL_CALC_ROUNDS = 3;
 
 export default function Section3Captcha({ onNext, chaosTick, triggerChaos }) {
   // 1. Text Verification
@@ -15,11 +21,19 @@ export default function Section3Captcha({ onNext, chaosTick, triggerChaos }) {
   const [sliderVal, setSliderVal] = useState(15);
   const sliderTarget = 73;
 
-  // 3. Arithmetic Check with Shuffling Keypad
-  const [calcKeys, setCalcKeys] = useState(INITIAL_KEYS);
-  const [calcValue, setCalcValue] = useState('');
-  const [calcSolved, setCalcSolved] = useState(false);
-  const [calcMsg, setCalcMsg] = useState('');
+  // 3. Arithmetic Check with Shuffling Keypad (3 rounds)
+  const [calcState, setCalcState] = useState(() => {
+    const roundOps = shuffleArray(CALC_OPERATORS);
+    const firstQ = generateCalcQuestion(roundOps[0], []);
+    return {
+      roundOps,
+      round: 0,
+      solved: false,
+      error: '',
+      question: firstQ,
+      usedQuestions: [firstQ.text],
+    };
+  });
 
   // 4. Moving Confirmation Button
   const [dodgeCount, setDodgeCount] = useState(0);
@@ -28,7 +42,7 @@ export default function Section3Captcha({ onNext, chaosTick, triggerChaos }) {
   const currentPrompt = TEXT_PROMPTS[promptIdx];
   const textSolved = textInput.trim() === currentPrompt;
   const sliderSolved = Math.abs(sliderVal - sliderTarget) <= 3;
-  const allSolved = textSolved && sliderSolved && calcSolved && buttonCaught;
+  const allSolved = textSolved && sliderSolved && calcState.solved && buttonCaught;
 
   const headingFont = getChaosFontBySeed(chaosTick + 2);
 
@@ -42,24 +56,39 @@ export default function Section3Captcha({ onNext, chaosTick, triggerChaos }) {
     setSliderVal(Number(e.target.value));
   };
 
-  const handleCalcDigit = (digit) => {
+  const handleCalcRoundSolved = () => {
     triggerChaos();
-    setCalcValue((prev) => (prev.length < 4 ? prev + digit : prev));
-    setCalcKeys((prev) => [...prev].sort(() => Math.random() - 0.5));
-    setCalcSolved(false);
-    setCalcMsg('');
+    setCalcState((prev) => {
+      if (prev.round + 1 >= TOTAL_CALC_ROUNDS) {
+        return { ...prev, solved: true, error: '' };
+      }
+      const nextRound = prev.round + 1;
+      const nextQ = generateCalcQuestion(prev.roundOps[nextRound], prev.usedQuestions);
+      return {
+        ...prev,
+        round: nextRound,
+        error: '',
+        question: nextQ,
+        usedQuestions: [...prev.usedQuestions, nextQ.text],
+      };
+    });
   };
 
-  const handleCalcCheck = () => {
+  const handleCalcWrong = () => {
     triggerChaos();
-    if (calcValue.trim() === '7') {
-      setCalcSolved(true);
-      setCalcMsg('Answer verified.');
-    } else {
-      setCalcSolved(false);
-      setCalcMsg('Incorrect answer. Please try again.');
-      setCalcKeys((prev) => [...prev].sort(() => Math.random() - 0.5));
-    }
+    setCalcState((prev) => {
+      const nextQ = generateCalcQuestion(null, prev.usedQuestions);
+      return {
+        ...prev,
+        error: 'Incorrect answer. Please try again.',
+        question: nextQ,
+        usedQuestions: [...prev.usedQuestions, nextQ.text],
+      };
+    });
+  };
+
+  const handleClearCalcError = () => {
+    setCalcState((prev) => (prev.error ? { ...prev, error: '' } : prev));
   };
 
   const handleRunaway = (isHover = false) => {
@@ -147,55 +176,25 @@ export default function Section3Captcha({ onNext, chaosTick, triggerChaos }) {
         />
       </div>
 
-      {/* 3. Arithmetic Check with Shuffling Keypad */}
+      {/* 3. Arithmetic Check with Shuffling Keypad (3 rounds, no counter) */}
       <div className="bg-[#39FF14] border-4 border-black p-3 space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-impact text-sm sm:text-base text-black">
-            Calculate: 4 + 3 ={' '}
-            <span className="bg-[#FFFF00] text-[#FF00AA] px-2 py-0.5 border-2 border-black">
-              {calcValue || '?'}
-            </span>
-          </span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                triggerChaos();
-                setCalcValue('');
-                setCalcSolved(false);
-                setCalcMsg('');
-              }}
-              className="touch-btn px-2.5 py-1 bg-[#FF6600] text-black font-comic font-bold text-xs border-2 border-black cursor-pointer"
-            >
-              Clear
-            </button>
-            <button
-              type="button"
-              onClick={handleCalcCheck}
-              className="touch-btn px-3 py-1 bg-[#FF00AA] text-[#FFFF00] font-impact text-xs border-2 border-black cursor-pointer"
-            >
-              Verify
-            </button>
+        {calcState.solved ? (
+          <div
+            data-testid="calculator-complete"
+            className="bg-black text-[#39FF14] font-comic text-xs sm:text-sm font-bold px-3 py-2 border-2 border-[#FF00AA]"
+          >
+            Arithmetic verification completed.
           </div>
-        </div>
-
-        <div className="grid grid-cols-5 gap-2">
-          {calcKeys.map((digit) => (
-            <button
-              key={digit}
-              type="button"
-              onClick={() => handleCalcDigit(digit)}
-              className="touch-btn py-1.5 bg-[#FFFF00] text-[#FF00AA] font-impact text-base border-2 border-black cursor-pointer"
-            >
-              {digit}
-            </button>
-          ))}
-        </div>
-
-        {calcMsg && (
-          <p className="font-comic text-xs font-bold bg-black text-[#00FFFF] px-2 py-1 border-2 border-[#FF00AA]">
-            {calcMsg}
-          </p>
+        ) : (
+          <ShufflingCalculator
+            key={calcState.round}
+            question={calcState.question}
+            errorMsg={calcState.error}
+            onClearError={handleClearCalcError}
+            onCorrect={handleCalcRoundSolved}
+            onWrong={handleCalcWrong}
+            triggerChaos={triggerChaos}
+          />
         )}
       </div>
 
