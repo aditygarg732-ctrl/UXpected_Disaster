@@ -29,9 +29,30 @@ export default function ShufflingCalculator({
   onCorrect,
   onWrong,
   triggerChaos,
+  onKeypadHoldChange,
 }) {
   const [calcInput, setCalcInput] = useState('');
   const [keyOrder, setKeyOrder] = useState(() => shuffleArray(KEYPAD_LABELS));
+  const [isHoldingKeypad, setIsHoldingKeypad] = useState(false);
+
+  // Notify parent when keypad pointer is held/released and on unmount
+  useEffect(() => {
+    onKeypadHoldChange?.(isHoldingKeypad);
+    return () => {
+      onKeypadHoldChange?.(false);
+    };
+  }, [isHoldingKeypad, onKeypadHoldChange]);
+
+  useEffect(() => {
+    if (!isHoldingKeypad) return undefined;
+    const stopHold = () => setIsHoldingKeypad(false);
+    window.addEventListener('pointerup', stopHold);
+    window.addEventListener('pointercancel', stopHold);
+    return () => {
+      window.removeEventListener('pointerup', stopHold);
+      window.removeEventListener('pointercancel', stopHold);
+    };
+  }, [isHoldingKeypad]);
 
   // Shuffle keypad button positions every 1.5 seconds with cleanup on unmount
   useEffect(() => {
@@ -108,6 +129,10 @@ export default function ShufflingCalculator({
 
         <button
           type="button"
+          onPointerDown={() => {
+            onKeypadHoldChange?.(true);
+            setIsHoldingKeypad(true);
+          }}
           onClick={handleEvaluateSubmit}
           data-testid="calculator-submit-btn"
           className="touch-btn min-h-[50px] min-w-[50px] px-4 py-2 bg-[#FF00AA] text-[#FFFF00] font-impact text-sm border-2 border-black cursor-pointer"
@@ -126,6 +151,10 @@ export default function ShufflingCalculator({
 
       <div
         data-testid="calculator-keypad"
+        onPointerDown={() => {
+          onKeypadHoldChange?.(true);
+          setIsHoldingKeypad(true);
+        }}
         className="grid grid-cols-4 sm:grid-cols-5 gap-2"
       >
         {keyOrder.map((label) => (

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 
 const VIEWPORT_MARGIN = 16;
-const MAX_ROT_DEG = 3;
+const MAX_ROT_DEG = 6;
 
 function randomInRange(min, max) {
   return min + Math.random() * (max - min);
@@ -9,6 +9,16 @@ function randomInRange(min, max) {
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
+}
+
+function isTypingInput(el) {
+  if (!el) return false;
+  if (el.tagName === 'TEXTAREA') return true;
+  if (el.tagName === 'INPUT') {
+    const type = (el.getAttribute('type') || 'text').toLowerCase();
+    return !['range', 'checkbox', 'radio', 'button', 'submit', 'reset', 'file'].includes(type);
+  }
+  return Boolean(el.isContentEditable);
 }
 
 function computeSafeBounds(anchorEl) {
@@ -20,7 +30,7 @@ function computeSafeBounds(anchorEl) {
   const vh = window.innerHeight;
   const rect = anchorEl.getBoundingClientRect();
 
-  // Extra padding so +/-3 deg rotation never clips inside the 16px margin
+  // Extra padding so +/-6 deg rotation never clips inside the 16px margin
   const maxRad = (MAX_ROT_DEG * Math.PI) / 180;
   const rotPadX = (rect.height * Math.sin(maxRad)) / 2;
   const rotPadY = (rect.width * Math.sin(maxRad)) / 2;
@@ -51,13 +61,20 @@ export default function PlatformWrapper({
   const movingRef = useRef(null);
 
   const posRef = useRef({ x: 0, y: 0, rot: 0 });
+  const velRef = useRef({ vx: 0, vy: 0 });
+  const targetVelRef = useRef({ vx: 0, vy: 0 });
+  const targetRotRef = useRef(0);
   const boundsRef = useRef({ minX: 0, maxX: 0, minY: 0, maxY: 0 });
   const wasPausedRef = useRef(false);
 
+  // Speed multiplier: 0.3 while typing in an input, restored 1s after blur
+  const speedMultiplierRef = useRef(1);
+  const typingRestoreTimerRef = useRef(null);
+
   const rafIdRef = useRef(null);
   const idleTimerRef = useRef(null);
-  const burstTimerRef = useRef(null);
-  const midwayTimerRef = useRef(null);
+  const segmentTimerRef = useRef(null);
+  const subTimersRef = useRef([]);
   const resumeTimerRef = useRef(null);
 
   const applyTransform = useCallback(() => {
@@ -107,8 +124,52 @@ export default function PlatformWrapper({
     };
   }, [refreshBoundsAndClamp]);
 
-  // Random burst drift controller (pauses on drag, resumes 1s after release, disabled for reduced motion)
+  // Slow movement to 30% while typing in an input; restore 1s after losing focus
   useEffect(() => {
+    const clearRestoreTimer = () => {
+      if (typingRestoreTimerRef.current !== null) {
+        clearTimeout(typingRestoreTimerRef.current);
+        typingRestoreTimerRef.current = null;
+      }
+    };
+
+    const handleFocusIn = (e) => {
+      if (isTypingInput(e.target)) {
+        clearRestoreTimer();
+        speedMultiplierRef.current = 0.3;
+      }
+    };
+
+    const handleFocusOut = (e) => {
+      if (!isTypingInput(e.target)) return;
+      clearRestoreTimer();
+      typingRestoreTimerRef.current = setTimeout(() => {
+        typingRestoreTimerRef.current = null;
+        if (!isTypingInput(document.activeElement)) {
+          speedMultiplierRef.current = 1;
+        }
+      }, 1000);
+    };
+
+    document.addEventListener('focusin', handleFocusIn);
+    document.addEventListener('focusout', handleFocusOut);
+    return () => {
+      document.removeEventListener('focusin', handleFocusIn);
+      document.removeEventListener('focusout', handleFocusOut);
+      clearRestoreTimer();
+      speedMultiplierRef.current = 1;
+    };
+  }, []);
+
+  // Chaotic burst/segment drift controller
+  useEffect(() => {
+    const clearSubTimers = () => {
+      for (const id of subTimersRef.current) {
+        clearTimeout(id);
+      }
+      subTimersRef.current = [];
+    };
+
     const clearAllMotion = () => {
       if (rafIdRef.current !== null) {
         cancelAnimationFrame(rafIdRef.current);
@@ -118,23 +179,23 @@ export default function PlatformWrapper({
         clearTimeout(idleTimerRef.current);
         idleTimerRef.current = null;
       }
-      if (burstTimerRef.current !== null) {
-        clearTimeout(burstTimerRef.current);
-        burstTimerRef.current = null;
-      }
-      if (midwayTimerRef.current !== null) {
-        clearTimeout(midwayTimerRef.current);
-        midwayTimerRef.current = null;
+      if (segmentTimerRef.current !== null) {
+        clearTimeout(segmentTimerRef.current);
+        segmentTimerRef.current = null;
       }
       if (resumeTimerRef.current !== null) {
         clearTimeout(resumeTimerRef.current);
         resumeTimerRef.current = null;
       }
+      clearSubTimers();
     };
 
     if (prefersReducedMotion) {
       clearAllMotion();
       posRef.current = { x: 0, y: 0, rot: 0 };
+      velRef.current = { vx: 0, vy: 0 };
+      targetVelRef.current = { vx: 0, vy: 0 };
+      targetRotRef.current = 0;
       applyTransform();
       return clearAllMotion;
     }
@@ -142,57 +203,71 @@ export default function PlatformWrapper({
     if (isPausedByDrag) {
       wasPausedRef.current = true;
       clearAllMotion();
+      velRef.current = { vx: 0, vy: 0 };
       return clearAllMotion;
     }
 
     let cancelled = false;
     let lastTime = null;
-    let target = { x: posRef.current.x, y: posRef.current.y, rot: posRef.current.rot };
-    let speed = 35;
+    let currentAngle = randomInRange(0, Math.PI * 2);
+    let currentBaseSpeed = randomInRange(90, 220);
+    let segmentsLeft = 0;
 
-    const pickTarget = () => {
-      const b = computeSafeBounds(anchorRef.current);
-      boundsRef.current = b;
-
-      let tx = randomInRange(b.minX, b.maxX);
-      let ty = randomInRange(b.minY, b.maxY);
-
-      // Bias away from current position so movement is noticeable when space permits
-      const spanX = b.maxX - b.minX;
-      const spanY = b.maxY - b.minY;
-      if (Math.hypot(tx - posRef.current.x, ty - posRef.current.y) < 35 && (spanX > 60 || spanY > 60)) {
-        tx = posRef.current.x < (b.minX + b.maxX) / 2 ? randomInRange((b.minX + b.maxX) / 2, b.maxX) : randomInRange(b.minX, (b.minX + b.maxX) / 2);
-        ty = posRef.current.y < (b.minY + b.maxY) / 2 ? randomInRange((b.minY + b.maxY) / 2, b.maxY) : randomInRange(b.minY, (b.minY + b.maxY) / 2);
-      }
-
-      target = {
-        x: clamp(tx, b.minX, b.maxX),
-        y: clamp(ty, b.minY, b.maxY),
-        rot: Number(randomInRange(-MAX_ROT_DEG, MAX_ROT_DEG).toFixed(2)),
-      };
-      speed = randomInRange(20, 60);
+    const addSubTimer = (fn, delayMs) => {
+      const id = setTimeout(() => {
+        subTimersRef.current = subTimersRef.current.filter((t) => t !== id);
+        if (!cancelled) fn();
+      }, delayMs);
+      subTimersRef.current.push(id);
+      return id;
     };
 
-    const stopMotionTimers = () => {
+    const setDirectionAndSpeed = (angleRad, speedPxPerSec) => {
+      const b = computeSafeBounds(anchorRef.current);
+      boundsRef.current = b;
+      const cur = posRef.current;
+
+      let vx = Math.cos(angleRad) * speedPxPerSec;
+      let vy = Math.sin(angleRad) * speedPxPerSec;
+
+      // Ensure inward direction if starting right against an edge
+      if (b.maxX > b.minX) {
+        if (cur.x <= b.minX + 6 && vx < 0) vx = Math.abs(vx);
+        if (cur.x >= b.maxX - 6 && vx > 0) vx = -Math.abs(vx);
+      } else {
+        vx = 0;
+      }
+
+      if (b.maxY > b.minY) {
+        if (cur.y <= b.minY + 6 && vy < 0) vy = Math.abs(vy);
+        if (cur.y >= b.maxY - 6 && vy > 0) vy = -Math.abs(vy);
+      } else {
+        vy = 0;
+      }
+
+      currentAngle = Math.atan2(vy, vx);
+      targetVelRef.current = { vx, vy };
+    };
+
+    const stopMotionOnly = () => {
       if (rafIdRef.current !== null) {
         cancelAnimationFrame(rafIdRef.current);
         rafIdRef.current = null;
       }
-      if (burstTimerRef.current !== null) {
-        clearTimeout(burstTimerRef.current);
-        burstTimerRef.current = null;
+      if (segmentTimerRef.current !== null) {
+        clearTimeout(segmentTimerRef.current);
+        segmentTimerRef.current = null;
       }
-      if (midwayTimerRef.current !== null) {
-        clearTimeout(midwayTimerRef.current);
-        midwayTimerRef.current = null;
-      }
+      clearSubTimers();
+      velRef.current = { vx: 0, vy: 0 };
+      targetVelRef.current = { vx: 0, vy: 0 };
       lastTime = null;
     };
 
     const enterIdle = () => {
       if (cancelled) return;
-      stopMotionTimers();
-      const idleMs = randomInRange(1000, 6000);
+      stopMotionOnly();
+      const idleMs = randomInRange(500, 3000);
       idleTimerRef.current = setTimeout(() => {
         idleTimerRef.current = null;
         startBurst();
@@ -207,28 +282,69 @@ export default function PlatformWrapper({
       const dtSec = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
       lastTime = now;
 
-      const b = boundsRef.current;
-      const cur = posRef.current;
-
-      const clampedTargetX = clamp(target.x, b.minX, b.maxX);
-      const clampedTargetY = clamp(target.y, b.minY, b.maxY);
-
-      const dx = clampedTargetX - cur.x;
-      const dy = clampedTargetY - cur.y;
-      const dist = Math.hypot(dx, dy);
-
-      if (dist > 0.5) {
-        const easedSpeed = dist < 24 ? Math.max(10, speed * (dist / 24)) : speed;
-        const move = Math.min(dist, easedSpeed * dtSec);
-        cur.x = clamp(cur.x + (dx / dist) * move, b.minX, b.maxX);
-        cur.y = clamp(cur.y + (dy / dist) * move, b.minY, b.maxY);
-      } else {
-        // Reached target smoothly; pick a continuing target during remaining burst time
-        pickTarget();
+      // Safety check: if a focused input unmounted without blur, restore speed
+      if (
+        speedMultiplierRef.current !== 1 &&
+        typingRestoreTimerRef.current === null &&
+        !isTypingInput(document.activeElement)
+      ) {
+        speedMultiplierRef.current = 1;
       }
 
-      const dRot = target.rot - cur.rot;
-      const maxRotStep = 1.6 * dtSec;
+      const b = boundsRef.current;
+      const cur = posRef.current;
+      const vel = velRef.current;
+      const mult = speedMultiplierRef.current;
+
+      // Smooth velocity interpolation (no teleporting)
+      const alpha = 1 - Math.exp(-12 * dtSec);
+      vel.vx += (targetVelRef.current.vx * mult - vel.vx) * alpha;
+      vel.vy += (targetVelRef.current.vy * mult - vel.vy) * alpha;
+
+      let nextX = cur.x + vel.vx * dtSec;
+      let nextY = cur.y + vel.vy * dtSec;
+
+      // Reflect inward smoothly near viewport edges (16px margin)
+      if (b.maxX > b.minX) {
+        if (nextX <= b.minX) {
+          nextX = b.minX;
+          vel.vx = Math.abs(vel.vx);
+          targetVelRef.current.vx = Math.abs(targetVelRef.current.vx);
+          currentAngle = Math.atan2(targetVelRef.current.vy, targetVelRef.current.vx);
+        } else if (nextX >= b.maxX) {
+          nextX = b.maxX;
+          vel.vx = -Math.abs(vel.vx);
+          targetVelRef.current.vx = -Math.abs(targetVelRef.current.vx);
+          currentAngle = Math.atan2(targetVelRef.current.vy, targetVelRef.current.vx);
+        }
+      } else {
+        nextX = b.minX;
+        vel.vx = 0;
+      }
+
+      if (b.maxY > b.minY) {
+        if (nextY <= b.minY) {
+          nextY = b.minY;
+          vel.vy = Math.abs(vel.vy);
+          targetVelRef.current.vy = Math.abs(targetVelRef.current.vy);
+          currentAngle = Math.atan2(targetVelRef.current.vy, targetVelRef.current.vx);
+        } else if (nextY >= b.maxY) {
+          nextY = b.maxY;
+          vel.vy = -Math.abs(vel.vy);
+          targetVelRef.current.vy = -Math.abs(targetVelRef.current.vy);
+          currentAngle = Math.atan2(targetVelRef.current.vy, targetVelRef.current.vx);
+        }
+      } else {
+        nextY = b.minY;
+        vel.vy = 0;
+      }
+
+      cur.x = nextX;
+      cur.y = nextY;
+
+      // Gradual rotation up to +/-6 degrees
+      const dRot = targetRotRef.current - cur.rot;
+      const maxRotStep = 4.2 * dtSec * mult;
       cur.rot = clamp(
         cur.rot + (Math.abs(dRot) <= maxRotStep ? dRot : Math.sign(dRot) * maxRotStep),
         -MAX_ROT_DEG,
@@ -239,37 +355,74 @@ export default function PlatformWrapper({
       rafIdRef.current = requestAnimationFrame(step);
     };
 
-    const startBurst = () => {
+    const startNextSegment = (isFirst) => {
       if (cancelled) return;
-      stopMotionTimers();
-      pickTarget();
+      if (segmentTimerRef.current !== null) {
+        clearTimeout(segmentTimerRef.current);
+        segmentTimerRef.current = null;
+      }
+      clearSubTimers();
 
-      const burstMs = randomInRange(2000, 7000);
-      const roll = Math.random();
+      if (segmentsLeft <= 0) {
+        enterIdle();
+        return;
+      }
+      segmentsLeft -= 1;
 
-      if (roll < 0.3) {
-        // ~30% chance: stop abruptly mid-movement at a random moment
-        const stopAt = randomInRange(450, Math.max(600, burstMs * 0.78));
-        midwayTimerRef.current = setTimeout(() => {
-          midwayTimerRef.current = null;
-          enterIdle();
-        }, stopAt);
-      } else if (roll < 0.65) {
-        // Sometimes change direction mid-way
-        const turnAt = randomInRange(550, Math.max(700, burstMs * 0.72));
-        midwayTimerRef.current = setTimeout(() => {
-          midwayTimerRef.current = null;
-          if (!cancelled) {
-            pickTarget();
-          }
-        }, turnAt);
+      if (isFirst) {
+        currentAngle = randomInRange(0, Math.PI * 2);
+      } else if (Math.random() < 0.78) {
+        // Large abrupt turn (90-180 degrees)
+        const turnSign = Math.random() < 0.5 ? -1 : 1;
+        const turnRad = (randomInRange(90, 180) * Math.PI) / 180;
+        currentAngle += turnSign * turnRad;
+      } else {
+        currentAngle = randomInRange(0, Math.PI * 2);
       }
 
-      burstTimerRef.current = setTimeout(() => {
-        burstTimerRef.current = null;
-        enterIdle();
-      }, burstMs);
+      currentBaseSpeed = randomInRange(90, 220);
+      targetRotRef.current = Number(randomInRange(-MAX_ROT_DEG, MAX_ROT_DEG).toFixed(2));
+      const segMs = randomInRange(600, 2500);
 
+      setDirectionAndSpeed(currentAngle, currentBaseSpeed);
+
+      const roll = Math.random();
+      if (roll < 0.35) {
+        // ~35%: stop abruptly mid-segment at a random moment
+        const stopAt = randomInRange(220, Math.max(260, segMs * 0.8));
+        addSubTimer(() => enterIdle(), stopAt);
+      } else if (roll < 0.55) {
+        // ~20%: quick zig-zag (2-3 direction flips within ~1 second)
+        const flips = Math.random() < 0.5 ? 2 : 3;
+        const stepMs = Math.min(340, segMs / (flips + 0.5));
+        for (let k = 1; k <= flips; k += 1) {
+          addSubTimer(() => {
+            const flipSign = k % 2 === 0 ? 1 : -1;
+            const flipAngle = currentAngle + flipSign * ((randomInRange(100, 155) * Math.PI) / 180);
+            setDirectionAndSpeed(flipAngle, currentBaseSpeed);
+          }, stepMs * k);
+        }
+      } else if (roll < 0.7) {
+        // ~15%: short fast dash (300-400 px/s for 0.3-0.5s), then slow down
+        const dashSpeed = randomInRange(300, 400);
+        const dashMs = Math.min(segMs * 0.75, randomInRange(300, 500));
+        setDirectionAndSpeed(currentAngle, dashSpeed);
+        addSubTimer(() => {
+          setDirectionAndSpeed(currentAngle, currentBaseSpeed);
+        }, dashMs);
+      }
+
+      segmentTimerRef.current = setTimeout(() => {
+        segmentTimerRef.current = null;
+        startNextSegment(false);
+      }, segMs);
+    };
+
+    const startBurst = () => {
+      if (cancelled) return;
+      stopMotionOnly();
+      segmentsLeft = 2 + Math.floor(Math.random() * 4); // 2 to 5 segments
+      startNextSegment(true);
       lastTime = null;
       rafIdRef.current = requestAnimationFrame(step);
     };

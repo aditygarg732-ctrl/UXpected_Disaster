@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import ChaosLabel from '../utils/ChaosLabel';
 import { getChaosFontBySeed } from '../utils/chaos';
@@ -25,14 +25,16 @@ export default function Section3Captcha({
   // 2. Slider Verification
   const [sliderVal, setSliderVal] = useState(15);
   const [isDraggingSlider, setIsDraggingSlider] = useState(false);
+  const [isHoldingKeypad, setIsHoldingKeypad] = useState(false);
   const sliderTarget = 73;
 
+  const isInteracting = isDraggingSlider || isHoldingKeypad;
   useEffect(() => {
-    onPlatformInteractionChange?.(isDraggingSlider);
+    onPlatformInteractionChange?.(isInteracting);
     return () => {
       onPlatformInteractionChange?.(false);
     };
-  }, [isDraggingSlider, onPlatformInteractionChange]);
+  }, [isInteracting, onPlatformInteractionChange]);
 
   useEffect(() => {
     if (!isDraggingSlider) return undefined;
@@ -44,6 +46,14 @@ export default function Section3Captcha({
       window.removeEventListener('pointercancel', stopSlider);
     };
   }, [isDraggingSlider]);
+
+  const handleKeypadHoldChange = useCallback(
+    (active) => {
+      if (active) onPlatformInteractionChange?.(true);
+      setIsHoldingKeypad(active);
+    },
+    [onPlatformInteractionChange]
+  );
 
   // 3. Arithmetic Check with Shuffling Keypad (3 rounds)
   const [calcState, setCalcState] = useState(() => {
@@ -222,6 +232,7 @@ export default function Section3Captcha({
             onCorrect={handleCalcRoundSolved}
             onWrong={handleCalcWrong}
             triggerChaos={triggerChaos}
+            onKeypadHoldChange={handleKeypadHoldChange}
           />
         )}
       </div>
